@@ -87,5 +87,34 @@ void main() {
         seed: 7,
       );
     });
+
+    group('shrink', () {
+      test('shrinks toward empty string and simplifies characters toward a', () {
+        final strategy = stringStrategy(minLength: 0, maxLength: 10);
+        final candidates = strategy.shrink('b9').toList();
+
+        expect(candidates.first, isEmpty);
+        expect(candidates, containsAll(['9', 'b', 'a9', 'ba']));
+        expect(candidates, isNot(contains('b9')));
+      });
+
+      test('never shrinks below minLength', () {
+        final strategy = stringStrategy(minLength: 3, maxLength: 10);
+        final candidates = strategy.shrink('Z9kQ1').toList();
+
+        expect(candidates, isNotEmpty);
+        for (final candidate in candidates) {
+          expect(candidate.length, inInclusiveRange(3, 5));
+        }
+      });
+
+      test('returns empty iterable for already-minimal string', () {
+        expect(stringStrategy(minLength: 0, maxLength: 5).shrink(''), isEmpty);
+        expect(
+          stringStrategy(minLength: 3, maxLength: 5).shrink('aaa'),
+          isEmpty,
+        );
+      });
+    });
   });
 }

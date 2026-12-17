@@ -4,7 +4,7 @@ import 'strategy.dart';
 
 class const IntStrategy({final int min = -1000, final int max = 1000})
     extends TestStrategy<int> {
-  this : assert(min > max, 'min should not be greater than max');
+  this : assert(min <= max, 'min should not be greater than max');
 
   @override
   int generate(Random rand) {
@@ -33,6 +33,20 @@ class const IntStrategy({final int min = -1000, final int max = 1000})
       if (offset < span) {
         return (minBig + offset).toInt();
       }
+    }
+  }
+
+  @override
+  Iterable<int> shrink(int value) sync* {
+    final target = min > 0 ? min : (max < 0 ? max : 0);
+    if (value < min || value > max || value == target) {
+      return;
+    }
+
+    var diff = value - target;
+    while (diff != 0) {
+      yield value - diff;
+      diff ~/= 2;
     }
   }
 }

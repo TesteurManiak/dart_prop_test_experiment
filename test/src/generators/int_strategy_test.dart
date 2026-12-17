@@ -74,5 +74,39 @@ void main() {
         expect(value, lessThanOrEqualTo(max));
       }
     });
+
+    group('shrink', () {
+      test('shrinks positive and negative values toward 0 when 0 is in range', () {
+        final strategy = intStrategy(min: -100, max: 100);
+
+        expect(strategy.shrink(15).toList(), equals([0, 8, 12, 14]));
+        expect(strategy.shrink(-15).toList(), equals([0, -8, -12, -14]));
+        expect(strategy.shrink(0), isEmpty);
+      });
+
+      test('shrinks toward min when min > 0 and toward max when max < 0', () {
+        final positiveOnly = intStrategy(min: 10, max: 50);
+        expect(positiveOnly.shrink(18).toList(), equals([10, 14, 16, 17]));
+        expect(positiveOnly.shrink(10), isEmpty);
+
+        final negativeOnly = intStrategy(min: -50, max: -10);
+        expect(negativeOnly.shrink(-18).toList(), equals([-10, -14, -16, -17]));
+        expect(negativeOnly.shrink(-10), isEmpty);
+      });
+
+      test('handles 64-bit integer extremes without overflow', () {
+        const min = -9223372036854775808;
+        const max = 9223372036854775807;
+        final strategy = intStrategy(min: min, max: max);
+
+        final shrunkMin = strategy.shrink(min).toList();
+        expect(shrunkMin.first, equals(0));
+        expect(shrunkMin.last, equals(min + 1));
+
+        final shrunkMax = strategy.shrink(max).toList();
+        expect(shrunkMax.first, equals(0));
+        expect(shrunkMax.last, equals(max - 1));
+      });
+    });
   });
 }

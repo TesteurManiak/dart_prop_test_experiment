@@ -16,6 +16,9 @@ class _TrackingIntStrategy extends TestStrategy<int> {
   int generate(Random rand) => _inner.generate(rand);
 
   @override
+  Iterable<int> shrink(int value) => _inner.shrink(value);
+
+  @override
   FutureOr<int> setUp(int value) {
     setUpValues.add(value);
     return value * 2;
@@ -45,8 +48,8 @@ void main() {
       expect(seen, hasLength(20));
     });
 
-    test('calls setUp and tearDown even when callback throws', () async {
-      final strategy = _TrackingIntStrategy(intStrategy(min: 1, max: 5));
+    test('calls setUp and tearDown for initial and shrunk candidates', () async {
+      final strategy = _TrackingIntStrategy(intStrategy(min: 1, max: 20));
 
       await expectLater(
         () => forAll(
@@ -58,19 +61,92 @@ void main() {
           iterations: 5,
           seed: 1,
         ),
-        throwsStateError,
+        throwsA(
+          isA<PropertyFailure<int>>()
+              .having((f) => f.cause, 'cause', isA<StateError>())
+              .having((f) => f.shrunkValue, 'shrunkValue', equals(1)),
+        ),
       );
 
-      expect(strategy.setUpValues, hasLength(1));
+      expect(strategy.setUpValues.length, greaterThanOrEqualTo(1));
       expect(
         strategy.tearDownValues,
-        equals([strategy.setUpValues.single * 2]),
+        equals(strategy.setUpValues.map((v) => v * 2).toList()),
       );
     });
 
-    test('throws ArgumentError when iterations is negative', () async {
+    test('shrinks failing intStrategy counterexample to exact boundary', () async {
+      late PropertyFailure<int> caught;
+      try {
+        await forAll(
+          intStrategy(min: 0, max: 1000),
+          (value) {
+            expect(value, lessThan(42));
+          },
+          iterations: 100,
+          seed: 42,
+        );
+        fail('Expected PropertyFailure to be thrown');
+      } on PropertyFailure<int> catch (e) {
+        caught = e;
+      }
+
+      expect(caught.originalValue, greaterThanOrEqualTo(42));
+      expect(caught.shrunkValue, equals(42));
+      expect(caught.shrinkSteps, greaterThan(0));
+      expect(caught.seed, equals(42));
+      expect(caught.toString(), contains('Minimal counterexample: 42'));
+    });
+
+    test('shrinks failing stringStrategy counterexample to minimal string', () async {
+      late PropertyFailure<String> caught;
+      try {
+        await forAll(
+          stringStrategy(minLength: 1, maxLength: 30),
+          (value) {
+            // Fails whenever the string has at least 3 characters.
+            expect(value.length, lessThan(3));
+          },
+          iterations: 50,
+          seed: 7,
+        );
+        fail('Expected PropertyFailure to be thrown');
+      } on PropertyFailure<String> catch (e) {
+        caught = e;
+      }
+
+      expect(caught.shrunkValue, equals('aaa'));
+      expect(caught.shrinkSteps, greaterThan(0));
+    });
+
+    test('disables shrinking when maxShrinks is 0', () async {
+      late PropertyFailure<int> caught;
+      try {
+        await forAll(
+          intStrategy(min: 100, max: 1000),
+          (value) {
+            expect(value, lessThan(50));
+          },
+          iterations: 10,
+          maxShrinks: 0,
+          seed: 42,
+        );
+        fail('Expected PropertyFailure to be thrown');
+      } on PropertyFailure<int> catch (e) {
+        caught = e;
+      }
+
+      expect(caught.shrunkValue, equals(caught.originalValue));
+      expect(caught.shrinkSteps, equals(0));
+    });
+
+    test('throws ArgumentError when iterations or maxShrinks is negative', () async {
       await expectLater(
         () => forAll(intStrategy(), (_) {}, iterations: -1),
+        throwsArgumentError,
+      );
+      await expectLater(
+        () => forAll(intStrategy(), (_) {}, maxShrinks: -1),
         throwsArgumentError,
       );
     });
