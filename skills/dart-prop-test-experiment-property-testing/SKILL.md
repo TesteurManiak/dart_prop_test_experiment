@@ -2,9 +2,11 @@
 name: dart-prop-test-experiment-property-testing
 description: >-
   Write and debug Hypothesis-style property-based unit tests in Dart using
-  package:dart_prop_test_experiment (`forAll`, `TestStrategy`, `intStrategy`,
-  `stringStrategy`, `listStrategy`, `mapStrategy`, `combine2`/`3`/`4`, `oneOf`,
-  `elementOf`, and `.map`/`.where`/`.flatMap` combinators). Use when testing
+  package:dart_prop_test_experiment (`forAll`, `TestStrategy`, `boolStrategy`,
+  `intStrategy`, `doubleStrategy`, `stringStrategy`, `durationStrategy`,
+  `dateTimeStrategy`, `emailStrategy`, `uriStrategy`, `listStrategy`,
+  `setStrategy`, `mapStrategy`, `combine2`/`3`/`4`, `oneOf`, `elementOf`, and
+  `.map`/`.where`/`.flatMap`/`.nullable` combinators). Use when testing
   invariants, parsers, serializers, collections, or pure domain logic across
   generated inputs with automatic shrinking and deterministic seed replay.
 ---
@@ -50,11 +52,19 @@ test('round-trip codec preserves arbitrary payloads', () async {
 
 | Goal | Strategy / Combinator | Key Notes |
 | :--- | :--- | :--- |
+| Booleans | `boolStrategy()` | Yields `false` then `true` in edge cases; shrinks `true` toward `false`. |
 | Bounded integers | `intStrategy(min: -1000, max: 1000)` | Supports arbitrary 64-bit ranges; shrinks toward `0` (or nearest bound). |
+| Floating-point numbers | `doubleStrategy(min: -1000.0, max: 1000.0)` / `const DoubleStrategy.ieee754()` | Overflow-safe sampling across `[min, max]`; opt in to `allowNan`, `allowInfinity`, and `includeNegativeZero`. Shrinks `NaN`/`±Infinity` to finite bounds and `-0.0` to `+0.0`. |
 | Text / Unicode | `stringStrategy(minLength: 0, maxLength: 100)` | Includes ASCII, whitespace, punctuation, and BMP/emoji Unicode by default. Lengths are **UTF-16 code units** (`String.length`). |
 | Restricted strings | `const StringStrategy.alphanumeric(...)`, `const StringStrategy.ascii(...)`, or `stringStrategy(charset: '...')` | Never pass unpaired UTF-16 surrogates in `charset`. If `charset` only has 2-unit runes (e.g. emojis), `[minLength, maxLength]` must include at least one even length. |
+| Email addresses | `emailStrategy(maxLength: 254)` | Generates RFC 5321/5322/DNS-valid emails; configurable `allowSubAddressing`, `allowUppercase`, `includeRfcSpecials`, and `allowSingleLabelDomain`. |
+| URIs | `uriStrategy(schemes: ['http', 'https'])` | Generates RFC 3986 `Uri` values with valid hostnames, non-default ports, path segments, query parameters, and fragments; shrinks toward `<firstScheme>://a.aa`. |
+| Durations | `durationStrategy(min: ..., max: ...)` | Microsecond-precision `Duration` values shrinking toward `Duration.zero` (or nearest bound). |
+| Timestamps | `dateTimeStrategy(min: ..., max: ..., isUtc: true)` | Microsecond-precision `DateTime` values (defaults to `1970-01-01`..`2100-01-01` UTC) shrinking toward Unix epoch (or nearest bound). |
 | Lists | `listStrategy(elemStrategy, minLength: 0, maxLength: 20)` | Shrinks list length first (halving chunks), then shrinks individual elements. |
+| Sets | `setStrategy(elemStrategy, minLength: 0, maxLength: 20)` | Enforces distinct elements (`maxElementAttempts: 1000`); shrinks size first, then collision-free elements. |
 | Maps | `mapStrategy(keyStrategy, valStrategy, minLength: 0, maxLength: 20)` | Enforces distinct keys (`maxKeyAttempts: 1000`); shrinks entry count, then collision-free keys, then values. |
+| Nullable values | `strategy.nullable(nullProbability: 0.2)` / `nullableStrategy(strategy)` | Injects `null` first in `edgeCases` and shrinks non-null values to `null` first before delegating to `strategy`. |
 | Fixed tuples / records | `combine2(s1, s2)`, `combine3(...)`, `combine4(...)` | Yields Dart records `(A, B)` with independent per-field shrinking. Prefer over `.flatMap` when fields are independent. |
 | Constant pick | `elementOf(['a', 'b', 'c'])` | Shrinks toward earlier elements in the list (place simplest element at index `0`). |
 | Union / sum types | `oneOf([strategyA, strategyB])` | Shrinks toward earlier strategies in the list, as well as within the chosen strategy. |
