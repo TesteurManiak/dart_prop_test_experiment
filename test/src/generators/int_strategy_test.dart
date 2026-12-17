@@ -76,13 +76,16 @@ void main() {
     });
 
     group('shrink', () {
-      test('shrinks positive and negative values toward 0 when 0 is in range', () {
-        final strategy = intStrategy(min: -100, max: 100);
+      test(
+        'shrinks positive and negative values toward 0 when 0 is in range',
+        () {
+          final strategy = intStrategy(min: -100, max: 100);
 
-        expect(strategy.shrink(15).toList(), equals([0, 8, 12, 14]));
-        expect(strategy.shrink(-15).toList(), equals([0, -8, -12, -14]));
-        expect(strategy.shrink(0), isEmpty);
-      });
+          expect(strategy.shrink(15).toList(), equals([0, 8, 12, 14]));
+          expect(strategy.shrink(-15).toList(), equals([0, -8, -12, -14]));
+          expect(strategy.shrink(0), isEmpty);
+        },
+      );
 
       test('shrinks toward min when min > 0 and toward max when max < 0', () {
         final positiveOnly = intStrategy(min: 10, max: 50);

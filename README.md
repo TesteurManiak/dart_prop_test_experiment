@@ -4,9 +4,10 @@ Exploring a Hypothesis-inspired property-based testing API (`forAll`, test strat
 
 ## Features
 
-- `TestStrategy<T>` abstraction with `generate`, `setUp`, `tearDown`, and `describeValue` hooks.
-- `intStrategy` / `IntStrategy` for generating integers across arbitrary inclusive `[min, max]` ranges (including ranges larger than `2^32` and 64-bit integer extremes).
-- `forAll` async property runner that works inside both `test(...)` and `testWidgets(...)` (capturing `WidgetTester` via closure).
+- `TestStrategy<T>` abstraction with `generate`, `shrink`, `setUp`, `tearDown`, and `describeValue` hooks.
+- `intStrategy` / `IntStrategy` for generating and shrinking integers across arbitrary inclusive `[min, max]` ranges (including ranges larger than `2^32` and 64-bit integer extremes).
+- `stringStrategy` / `StringStrategy` for generating and shrinking strings with configurable whitespace, punctuation, multi-byte/emoji Unicode, and custom character sets.
+- `forAll` async property runner with counterexample shrinking that works inside both `test(...)` and `testWidgets(...)` (capturing `WidgetTester` via closure).
 
 ## Getting started
 
@@ -24,45 +25,35 @@ dev_dependencies:
 ### Pure Dart / Unit Tests
 
 ```dart
-import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
-import 'package:test/test.dart';
-
-void main() {
-  test('addition with zero is an identity', () async {
-    await forAll(
-      intStrategy(min: -1000, max: 1000),
-      (x) => expect(x + 0, equals(x)),
-    );
-  });
-}
+test('addition with zero is an identity', () async {
+  await forAll(
+    intStrategy(min: -1000, max: 1000),
+    (x) => expect(x + 0, equals(x)),
+  );
+});
 ```
 
 ### Flutter Widget Tests
 
 ```dart
-import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_test/flutter_test.dart';
+testWidgets('trims and bounds submitted comments', (tester) async {
+  const maxCommentLength = 280;
 
-void main() {
-  testWidgets('renders generated integer values', (tester) async {
-    await forAll(
-      intStrategy(min: -100, max: 100),
-      (value) async {
-        await tester.pumpWidget(
-          Directionality(
-            key: UniqueKey(),
-            textDirection: TextDirection.ltr,
-            child: Text('$value'),
-          ),
-        );
-        expect(find.text('$value'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-      iterations: 50,
-    );
-  });
-}
+  await forAll(
+    stringStrategy(maxLength: 1000),
+    (value) async {
+      await tester.pumpWidget(
+        CommentEditor(key: UniqueKey(), maxLength: maxCommentLength),
+      );
+      await tester.enterText(find.byType(TextField), value);
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      final stored = findStoredComment();
+      expect(stored.length <= maxCommentLength, isTrue);
+      expect(!stored.startsWith(' ') && !stored.endsWith(' '), isTrue);
+    },
+  );
+});
 ```
 
 ## Additional information
