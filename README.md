@@ -1,4 +1,4 @@
-# dart_prop_test_experiment
+# flutter_prop_testing
 
 Exploring a Hypothesis-inspired property-based testing API (`forAll`, test strategies, `WidgetTester` integration, and stateful command testing) in Dart and Flutter.
 
@@ -17,18 +17,18 @@ Add the package to your `dev_dependencies` in `pubspec.yaml`:
 
 ```yaml
 dev_dependencies:
-  dart_prop_test_experiment:
+  flutter_prop_testing:
     git:
-      url: https://github.com/TesteurManiak/dart_prop_test_experiment.git
+      url: https://github.com/TesteurManiak/flutter_prop_testing.git
 ```
 
 ### AI Agent Skills
 
 This package bundles dedicated [Agent Skills](https://dart.dev/tools/agent-skills) under `skills/` so AI coding assistants can author idiomatic property, widget, and stateful tests:
 
-- `dart-prop-test-experiment-property-testing`: Pure Dart property tests (`forAll`), built-in strategies, combinators, shrink budgets, and custom `TestStrategy` rules.
-- `dart-prop-test-experiment-widget-testing`: Flutter widget property tests (`forAllWidgets`, `WidgetPumpStrategy`, overflow shrinking, and tree isolation).
-- `dart-prop-test-experiment-stateful-testing`: Model-based stateful tests (`forAllCommands`, `PropertyCommand`, `CommandRule`, and precondition-aware sequence shrinking).
+- `flutter-prop-testing-property-testing`: Pure Dart property tests (`forAll`), built-in strategies, combinators, shrink budgets, and custom `TestStrategy` rules.
+- `flutter-prop-testing-widget-testing`: Flutter widget property tests (`forAllWidgets`, `WidgetPumpStrategy`, overflow shrinking, and tree isolation).
+- `flutter-prop-testing-stateful-testing`: Model-based stateful tests (`forAllCommands`, `PropertyCommand`, `CommandRule`, and precondition-aware sequence shrinking).
 
 Consumer projects can install them with [`package:skills`](https://pub.dev/packages/skills):
 

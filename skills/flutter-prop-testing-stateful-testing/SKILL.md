@@ -1,16 +1,16 @@
 ---
-name: dart-prop-test-experiment-stateful-testing
+name: flutter-prop-testing-stateful-testing
 description: >-
   Write model-based stateful and state-machine property tests in Dart using
   `forAllCommands`, `PropertyCommand`, `CommandRule`, and
-  `commandSequenceStrategy` from package:dart_prop_test_experiment. Use when
+  `commandSequenceStrategy` from package:flutter_prop_testing. Use when
   testing caches, stores, queues, offline sync engines, controllers, or state
   machines against an abstract reference model across shrunk command sequences.
 ---
 
 # Stateful & Command-Based Testing (`forAllCommands`)
 
-Use `forAllCommands`, `PropertyCommand<Sut, Model>`, `CommandRule<Sut, Model>`, and `commandSequenceStrategy` from `package:dart_prop_test_experiment/dart_prop_test_experiment.dart` to verify stateful systems against a pure reference `Model`. When an operation or invariant fails, the sequence shrinker deletes redundant steps and shrinks command arguments while preserving all command preconditions.
+Use `forAllCommands`, `PropertyCommand<Sut, Model>`, `CommandRule<Sut, Model>`, and `commandSequenceStrategy` from `package:flutter_prop_testing/flutter_prop_testing.dart` to verify stateful systems against a pure reference `Model`. When an operation or invariant fails, the sequence shrinker deletes redundant steps and shrinks command arguments while preserving all command preconditions.
 
 ## Core Workflow
 
@@ -24,7 +24,7 @@ Use `forAllCommands`, `PropertyCommand<Sut, Model>`, `CommandRule<Sut, Model>`, 
 3. **Run `await forAllCommands<Sut, Model>(...)`** with `createSut`, `createModel`, `commands` / `rules`, `checkInvariant`, and optional `tearDownSut`.
 
 ```dart
-import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter_prop_testing/flutter_prop_testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class PutCommand extends PropertyCommand<KeyValueCache, Map<String, int>> {

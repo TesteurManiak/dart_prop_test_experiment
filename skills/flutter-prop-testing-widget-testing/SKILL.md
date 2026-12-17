@@ -1,17 +1,17 @@
 ---
-name: dart-prop-test-experiment-widget-testing
+name: flutter-prop-testing-widget-testing
 description: >-
   Write property-based Flutter widget tests using `forAllWidgets` and
-  `WidgetPumpStrategy` from package:dart_prop_test_experiment. Use when fuzzing
+  `WidgetPumpStrategy` from package:flutter_prop_testing. Use when fuzzing
   or verifying Flutter UI components, text inputs, responsive layouts, or
   `RenderFlex` overflow resistance across generated inputs inside `testWidgets`.
 ---
 
 # Property-Based Flutter Widget Testing (`forAllWidgets`)
 
-Use `forAllWidgets` and `WidgetPumpStrategy` from `package:dart_prop_test_experiment/dart_prop_test_experiment.dart` to run property-based tests inside Flutter's `testWidgets`, automatically isolating widget state between candidates and shrinking layout/framework errors (such as `RenderFlex overflowed`) to minimal counterexamples.
+Use `forAllWidgets` and `WidgetPumpStrategy` from `package:flutter_prop_testing/flutter_prop_testing.dart` to run property-based tests inside Flutter's `testWidgets`, automatically isolating widget state between candidates and shrinking layout/framework errors (such as `RenderFlex overflowed`) to minimal counterexamples.
 
-For composing complex input strategies (`combine2`, `stringStrategy`, `intStrategy`, `.map`), see `dart-prop-test-experiment-property-testing`.
+For composing complex input strategies (`combine2`, `stringStrategy`, `intStrategy`, `.map`), see `flutter-prop-testing-property-testing`.
 
 ## Core Workflow
 
@@ -20,7 +20,7 @@ For composing complex input strategies (`combine2`, `stringStrategy`, `intStrate
 3. Configure `postCandidatePump` and `cleanupPump` with `WidgetPumpStrategy` to match your widget's animation behavior.
 
 ```dart
-import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter_prop_testing/flutter_prop_testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

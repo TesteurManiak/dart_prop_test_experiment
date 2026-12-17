@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
-import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter_prop_testing/flutter_prop_testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _TrackingStrategy extends TestStrategy<int> {

@@ -1,8 +1,8 @@
 ---
-name: dart-prop-test-experiment-property-testing
+name: flutter-prop-testing-property-testing
 description: >-
   Write and debug Hypothesis-style property-based unit tests in Dart using
-  package:dart_prop_test_experiment (`forAll`, `TestStrategy`, `boolStrategy`,
+  package:flutter_prop_testing (`forAll`, `TestStrategy`, `boolStrategy`,
   `intStrategy`, `doubleStrategy`, `stringStrategy`, `durationStrategy`,
   `dateTimeStrategy`, `emailStrategy`, `uriStrategy`, `listStrategy`,
   `setStrategy`, `mapStrategy`, `combine2`/`3`/`4`, `oneOf`, `elementOf`, and
@@ -13,15 +13,15 @@ description: >-
 
 # Property-Based Unit Testing (`forAll` & Strategies)
 
-Use `package:dart_prop_test_experiment/dart_prop_test_experiment.dart` to test pure Dart functions, codecs, collections, and domain models against generated inputs with automatic rose-tree shrinking.
+Use `package:flutter_prop_testing/flutter_prop_testing.dart` to test pure Dart functions, codecs, collections, and domain models against generated inputs with automatic rose-tree shrinking.
 
-For Flutter `WidgetTester` flows, use `dart-prop-test-experiment-widget-testing` (`forAllWidgets`). For stateful systems or state machines, use `dart-prop-test-experiment-stateful-testing` (`forAllCommands`).
+For Flutter `WidgetTester` flows, use `flutter-prop-testing-widget-testing` (`forAllWidgets`). For stateful systems or state machines, use `flutter-prop-testing-stateful-testing` (`forAllCommands`).
 
 ## Core Workflow
 
 1. Import the single barrel library alongside `package:flutter_test/flutter_test.dart` (or `package:test/test.dart`):
    ```dart
-   import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+   import 'package:flutter_prop_testing/flutter_prop_testing.dart';
    import 'package:flutter_test/flutter_test.dart';
    ```
 2. Build a `TestStrategy<T>` from built-in factories and combinators.
