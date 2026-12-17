@@ -1,7 +1,8 @@
 name: flutter_prop_testing
 description: "Experimental Hypothesis-like property-based testing API for Dart and Flutter."
 version: 1.0.0
-homepage:
+homepage: https://github.com/TesteurManiak/dart_prop_test_experiment
+issue_tracker: https://github.com/TesteurManiak/dart_prop_test_experiment/issues
 
 environment:
   sdk: ^3.14.2

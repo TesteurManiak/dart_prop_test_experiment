@@ -1,5 +1,7 @@
 # flutter_prop_testing
 
+![GitHub License](https://img.shields.io/github/license/TesteurManiak/dart_prop_test_experiment)
+
 Exploring a Hypothesis-inspired property-based testing API (`forAll`, test strategies, `WidgetTester` integration, and stateful command testing) in Dart and Flutter.
 
 ## Features
