@@ -341,22 +341,7 @@ class const StringStrategy({
       return firstEven + (rand.nextInt(evenCount) * 2);
     }
 
-    if (minLength == maxLength) {
-      return minLength;
-    }
-
-    final roll = rand.nextInt(100);
-    if (roll < 5) {
-      return minLength;
-    }
-    if (roll < 10) {
-      return maxLength;
-    }
-    if (roll < 25) {
-      final smallSpan = min(8, maxLength - minLength);
-      return minLength + rand.nextInt(smallSpan + 1);
-    }
-    return minLength + rand.nextInt(maxLength - minLength + 1);
+    return pickBiasedLength(rand, minLength, maxLength);
   }
 
   void _writeRandomRunes(
@@ -724,3 +709,34 @@ TestStrategy<String> stringStrategy({
   );
   return strategy;
 }
+
+/// Picks a length in `[minLength, maxLength]` biased toward boundary and short
+/// lengths (5% [minLength], 5% [maxLength], 15% short span, 75% uniform).
+int pickBiasedLength(Random rand, int minLength, int maxLength) {
+  if (minLength >= maxLength) {
+    return minLength;
+  }
+
+  final roll = rand.nextInt(100);
+  if (roll < 5) {
+    return minLength;
+  }
+  if (roll < 10) {
+    return maxLength;
+  }
+  if (roll < 25) {
+    final smallSpan = min(8, maxLength - minLength);
+    return minLength + rand.nextInt(smallSpan + 1);
+  }
+  return minLength + rand.nextInt(maxLength - minLength + 1);
+}
+
+/// Generates a string of exact UTF-16 [length] from [charset] using
+/// [StringStrategy]'s cached charset resolver.
+String generateFromCharset(Random rand, String charset, int length) =>
+    StringStrategy(
+      minLength: length,
+      maxLength: length,
+      charset: charset,
+      includeWhitespace: false,
+    ).generate(rand);
