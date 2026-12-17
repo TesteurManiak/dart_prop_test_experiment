@@ -1,7 +1,8 @@
-import 'dart:math' show Random, min;
+import 'dart:math' show Random;
 
 import 'shrinkable.dart';
 import 'strategy.dart';
+import 'string_strategy.dart' show pickBiasedLength;
 
 /// A [TestStrategy] that generates [Map]s with entry count in
 /// `[minLength, maxLength]`, distinct keys from [keyStrategy], and values from
@@ -25,24 +26,8 @@ class const MapStrategy<K, V>(
       ),
       assert(maxKeyAttempts > 0, 'maxKeyAttempts must be positive');
 
-  int _pickTargetLength(Random rand) {
-    if (minLength == maxLength) {
-      return minLength;
-    }
-
-    final roll = rand.nextInt(100);
-    if (roll < 5) {
-      return minLength;
-    }
-    if (roll < 10) {
-      return maxLength;
-    }
-    if (roll < 25) {
-      final smallSpan = min(8, maxLength - minLength);
-      return minLength + rand.nextInt(smallSpan + 1);
-    }
-    return minLength + rand.nextInt(maxLength - minLength + 1);
-  }
+  int _pickTargetLength(Random rand) =>
+      pickBiasedLength(rand, minLength, maxLength);
 
   Shrinkable<Map<K, V>> _buildTree(
     List<(Shrinkable<K>, Shrinkable<V>)> entries,

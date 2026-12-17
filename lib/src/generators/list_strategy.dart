@@ -1,7 +1,8 @@
-import 'dart:math' show Random, min;
+import 'dart:math' show Random;
 
 import 'shrinkable.dart';
 import 'strategy.dart';
+import 'string_strategy.dart' show pickBiasedLength;
 
 /// A [TestStrategy] that generates growable [List]s of length in
 /// `[minLength, maxLength]` with elements drawn from [elementStrategy].
@@ -21,25 +22,6 @@ class const ListStrategy<T>(
         minLength <= maxLength,
         'minLength should not be greater than maxLength',
       );
-
-  int _pickTargetLength(Random rand) {
-    if (minLength == maxLength) {
-      return minLength;
-    }
-
-    final roll = rand.nextInt(100);
-    if (roll < 5) {
-      return minLength;
-    }
-    if (roll < 10) {
-      return maxLength;
-    }
-    if (roll < 25) {
-      final smallSpan = min(8, maxLength - minLength);
-      return minLength + rand.nextInt(smallSpan + 1);
-    }
-    return minLength + rand.nextInt(maxLength - minLength + 1);
-  }
 
   Shrinkable<List<T>> _buildTree(List<Shrinkable<T>> nodes) =>
       Shrinkable<List<T>>(nodes.map((n) => n.value).toList(), () sync* {
@@ -95,7 +77,7 @@ class const ListStrategy<T>(
 
   @override
   Shrinkable<List<T>> generateShrinkable(Random rand) {
-    final len = _pickTargetLength(rand);
+    final len = pickBiasedLength(rand, minLength, maxLength);
     final nodes = List<Shrinkable<T>>.generate(
       len,
       (_) => elementStrategy.generateShrinkable(rand),

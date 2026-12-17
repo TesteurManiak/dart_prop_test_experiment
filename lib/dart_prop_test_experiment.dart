@@ -1,3 +1,4 @@
+export 'src/generators/email_strategy.dart' show EmailStrategy, emailStrategy;
 export 'src/generators/int_strategy.dart' show IntStrategy, intStrategy;
 export 'src/generators/list_strategy.dart' show ListStrategy, listStrategy;
 export 'src/generators/map_strategy.dart' show MapStrategy, mapStrategy;
