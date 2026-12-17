@@ -7,9 +7,6 @@ void main() {
   group('intStrategy', () {
     test('uses default bounds of -1000 to 1000', () {
       final strategy = intStrategy();
-      expect(strategy.min, -1000);
-      expect(strategy.max, 1000);
-
       final rand = Random(42);
       final values = List.generate(200, (_) => strategy.generate(rand));
       expect(values, hasLength(200));

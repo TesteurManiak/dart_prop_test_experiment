@@ -3,6 +3,11 @@ import 'dart:math' show Random;
 
 import '../generators/strategy.dart';
 
+/// Runs a property-based test for the given [strategy] and [cb] callback.
+///
+/// The test will be executed [iterations] times, generating values using the
+/// provided [strategy]. An optional [rand] or [seed] can be used to control
+/// the randomness of the generated values.
 Future<void> forAll<T>(
   TestStrategy<T> strategy,
   FutureOr<void> Function(T value) cb, {

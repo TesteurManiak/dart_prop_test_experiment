@@ -25,17 +25,13 @@ dev_dependencies:
 
 ```dart
 import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:test/test.dart';
 
 void main() {
   test('addition with zero is an identity', () async {
     await forAll(
       intStrategy(min: -1000, max: 1000),
-      (x) {
-        expect(x + 0, equals(x));
-      },
-      iterations: 100,
-      seed: 42,
+      (x) => expect(x + 0, equals(x)),
     );
   });
 }

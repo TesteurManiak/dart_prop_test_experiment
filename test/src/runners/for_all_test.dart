@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _TrackingIntStrategy extends TestStrategy<int> {
   _TrackingIntStrategy(this._inner);
 
-  final IntStrategy _inner;
+  final TestStrategy<int> _inner;
   final List<int> setUpValues = [];
   final List<int> tearDownValues = [];
 
@@ -62,7 +62,10 @@ void main() {
       );
 
       expect(strategy.setUpValues, hasLength(1));
-      expect(strategy.tearDownValues, equals([strategy.setUpValues.single * 2]));
+      expect(
+        strategy.tearDownValues,
+        equals([strategy.setUpValues.single * 2]),
+      );
     });
 
     test('throws ArgumentError when iterations is negative', () async {
