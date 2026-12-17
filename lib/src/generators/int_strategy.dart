@@ -1,10 +1,30 @@
 import 'dart:math' show Random;
 
+import 'shrinkable.dart';
 import 'strategy.dart';
 
 class const IntStrategy({final int min = -1000, final int max = 1000})
     extends TestStrategy<int> {
   this : assert(min <= max, 'min should not be greater than max');
+
+  @override
+  Iterable<Shrinkable<int>> get edgeCases sync* {
+    final candidates = [
+      0,
+      1,
+      -1,
+      min,
+      max,
+      if (min < max) min + 1,
+      if (min < max) max - 1,
+    ];
+    final seen = <int>{};
+    for (final value in candidates) {
+      if (value >= min && value <= max && seen.add(value)) {
+        yield Shrinkable.fromValue(value, shrink);
+      }
+    }
+  }
 
   @override
   int generate(Random rand) {

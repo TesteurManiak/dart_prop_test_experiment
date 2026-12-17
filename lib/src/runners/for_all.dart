@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
+import '../generators/shrinkable.dart';
 import '../generators/strategy.dart';
 
 /// Exception thrown when a property-based test fails in [forAll].
@@ -15,6 +16,8 @@ class PropertyFailure<T> implements Exception {
     required this.shrunkDescription,
     required this.iteration,
     required this.shrinkSteps,
+    this.shrinkEvaluations = 0,
+    this.shrinkBudgetExhausted = false,
     required this.cause,
     required this.causeStackTrace,
     this.seed,
@@ -26,6 +29,8 @@ class PropertyFailure<T> implements Exception {
   final String shrunkDescription;
   final int iteration;
   final int shrinkSteps;
+  final int shrinkEvaluations;
+  final bool shrinkBudgetExhausted;
   final int? seed;
   final Object cause;
   final StackTrace causeStackTrace;
@@ -40,11 +45,13 @@ class PropertyFailure<T> implements Exception {
     }
     buffer.writeln(':');
     buffer.writeln('  Minimal counterexample: $shrunkDescription');
-    if (shrinkSteps > 0) {
-      buffer.writeln(
-        '  Original failing value: $originalDescription '
-        '(shrunk in $shrinkSteps step(s))',
-      );
+    buffer.writeln('  Original failing value: $originalDescription');
+    buffer.writeln(
+      '  Shrinking: $shrinkSteps step(s) across $shrinkEvaluations '
+      'evaluation(s) (budget exhausted: $shrinkBudgetExhausted)',
+    );
+    if (seed != null) {
+      buffer.writeln('  Replay: pass `seed: $seed` to forAll / forAllWidgets');
     }
     buffer.write('  Cause: $cause');
     return buffer.toString();
@@ -53,15 +60,24 @@ class PropertyFailure<T> implements Exception {
 
 /// Runs a property-based test for the given [strategy] and [cb] callback.
 ///
-/// The test will be executed [iterations] times, generating values using the
-/// provided [strategy]. When an iteration fails, [strategy.shrink] is searched
-/// greedily up to [maxShrinks] steps to minimize the failing input before
-/// throwing a [PropertyFailure].
+/// The test will be executed [iterations] times, starting with up to half of
+/// [iterations] deterministic [TestStrategy.edgeCases] when [includeEdgeCases]
+/// is `true`, then generating values using [strategy]. When an iteration fails,
+/// the generated [Shrinkable] rose tree is searched greedily up to [maxShrinks]
+/// steps, [maxShrinkEvaluations] candidate evaluations, and optional
+/// [shrinkTimeout] duration before throwing a [PropertyFailure].
+///
+/// Unless a custom [rand] is provided, an explicit [seed] (or an auto-generated
+/// 31-bit seed when omitted) is used and recorded on any thrown
+/// [PropertyFailure] for deterministic replay.
 Future<void> forAll<T>(
   TestStrategy<T> strategy,
   FutureOr<void> Function(T value) cb, {
   int iterations = 100,
   int maxShrinks = 100,
+  int maxShrinkEvaluations = 1000,
+  Duration? shrinkTimeout,
+  bool includeEdgeCases = true,
   Random? rand,
   int? seed,
 }) async {
@@ -70,6 +86,23 @@ Future<void> forAll<T>(
   }
   if (maxShrinks < 0) {
     throw ArgumentError.value(maxShrinks, 'maxShrinks', 'must be non-negative');
+  }
+  if (maxShrinkEvaluations < 0) {
+    throw ArgumentError.value(
+      maxShrinkEvaluations,
+      'maxShrinkEvaluations',
+      'must be non-negative',
+    );
+  }
+  if (shrinkTimeout != null && shrinkTimeout.isNegative) {
+    throw ArgumentError.value(
+      shrinkTimeout,
+      'shrinkTimeout',
+      'must not be negative',
+    );
+  }
+  if (rand != null && seed != null) {
+    throw ArgumentError('Cannot provide both rand and seed.');
   }
 
   Future<({Object error, StackTrace stackTrace})?> runCandidate(
@@ -86,45 +119,85 @@ Future<void> forAll<T>(
     }
   }
 
-  final effectiveRand = rand ?? Random(seed);
+  final int? effectiveSeed = rand != null
+      ? null
+      : (seed ?? Random().nextInt(0x7fffffff));
+  final effectiveRand = rand ?? Random(effectiveSeed);
+
+  final List<Shrinkable<T>> edgeCaseNodes = includeEdgeCases && iterations > 0
+      ? strategy.edgeCases.take(iterations ~/ 2).toList(growable: false)
+      : const [];
 
   for (var i = 0; i < iterations; i++) {
-    final initialValue = strategy.generate(effectiveRand);
-    final initialFailure = await runCandidate(initialValue);
+    final rootNode = i < edgeCaseNodes.length
+        ? edgeCaseNodes[i]
+        : strategy.generateShrinkable(effectiveRand);
+    final initialFailure = await runCandidate(rootNode.value);
     if (initialFailure == null) {
       continue;
     }
 
-    var smallestValue = initialValue;
+    var currentNode = rootNode;
     var lastFailure = initialFailure;
     var shrinkSteps = 0;
+    var shrinkEvaluations = 0;
+    var shrinkBudgetExhausted = false;
+    final shrinkStopwatch = shrinkTimeout != null
+        ? (Stopwatch()..start())
+        : null;
 
-    while (shrinkSteps < maxShrinks) {
+    bool isShrinkBudgetExhausted() =>
+        shrinkSteps >= maxShrinks ||
+        shrinkEvaluations >= maxShrinkEvaluations ||
+        (shrinkStopwatch != null && shrinkStopwatch.elapsed >= shrinkTimeout!);
+
+    while (true) {
+      final iterator = currentNode.shrinks.iterator;
+      if (!iterator.moveNext()) {
+        break;
+      }
+      if (isShrinkBudgetExhausted()) {
+        shrinkBudgetExhausted = true;
+        break;
+      }
+
       var shrunk = false;
-      for (final candidate in strategy.shrink(smallestValue)) {
-        final candidateFailure = await runCandidate(candidate);
+      while (true) {
+        final candidateNode = iterator.current;
+        shrinkEvaluations++;
+        final candidateFailure = await runCandidate(candidateNode.value);
         if (candidateFailure != null) {
-          smallestValue = candidate;
+          currentNode = candidateNode;
           lastFailure = candidateFailure;
           shrinkSteps++;
           shrunk = true;
           break;
         }
+        if (!iterator.moveNext()) {
+          break;
+        }
+        if (isShrinkBudgetExhausted()) {
+          shrinkBudgetExhausted = true;
+          break;
+        }
       }
-      if (!shrunk) {
+
+      if (!shrunk || shrinkBudgetExhausted) {
         break;
       }
     }
 
     Error.throwWithStackTrace(
       PropertyFailure<T>(
-        originalValue: initialValue,
-        shrunkValue: smallestValue,
-        originalDescription: strategy.describeValue(initialValue),
-        shrunkDescription: strategy.describeValue(smallestValue),
+        originalValue: rootNode.value,
+        shrunkValue: currentNode.value,
+        originalDescription: strategy.describeValue(rootNode.value),
+        shrunkDescription: strategy.describeValue(currentNode.value),
         iteration: i,
         shrinkSteps: shrinkSteps,
-        seed: seed,
+        shrinkEvaluations: shrinkEvaluations,
+        shrinkBudgetExhausted: shrinkBudgetExhausted,
+        seed: effectiveSeed,
         cause: lastFailure.error,
         causeStackTrace: lastFailure.stackTrace,
       ),

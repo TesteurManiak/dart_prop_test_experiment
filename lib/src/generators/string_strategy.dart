@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:math' show Random, min;
 
+import 'shrinkable.dart';
 import 'strategy.dart';
 
 class _ResolvedCharset {
@@ -383,6 +384,98 @@ class const StringStrategy({
       final rune = resolved.pickWhitespaceRune(rand, maxCodeUnits: remaining);
       buffer.writeCharCode(rune);
       remaining -= _utf16Length(rune);
+    }
+  }
+
+  @override
+  Iterable<Shrinkable<String>> get edgeCases sync* {
+    final resolved = _resolved;
+    _validateLengthCompatibility(
+      minLength: minLength,
+      maxLength: maxLength,
+      resolved: resolved,
+    );
+
+    final seen = <String>{};
+    final int minValidLength;
+    final int maxValidLength;
+    if (resolved.singleUnitRunes.isEmpty) {
+      minValidLength = minLength.isEven ? minLength : minLength + 1;
+      maxValidLength = maxLength.isEven ? maxLength : maxLength - 1;
+    } else {
+      minValidLength = minLength;
+      maxValidLength = maxLength;
+    }
+
+    final simplestRune = resolved.singleUnitRunes.isNotEmpty
+        ? resolved.singleUnitRunes.first
+        : resolved.doubleUnitRunes.first;
+    final simplestUnits = _utf16Length(simplestRune);
+
+    String repeatSimplest(int targetLength) {
+      if (targetLength == 0) {
+        return '';
+      }
+      final count = targetLength ~/ simplestUnits;
+      return String.fromCharCodes(List.filled(count, simplestRune));
+    }
+
+    Shrinkable<String>? takeUnique(String candidate) {
+      if (!seen.add(candidate)) {
+        return null;
+      }
+      return Shrinkable.fromValue(candidate, shrink);
+    }
+
+    // 1. Minimal valid length string.
+    final minEdge = takeUnique(repeatSimplest(minValidLength));
+    if (minEdge != null) {
+      yield minEdge;
+    }
+
+    // 2. Single common whitespace characters if allowed by charset and bounds.
+    if (minLength <= 1 && 1 <= maxLength) {
+      for (final wsRune in const [0x20, 0x0A, 0x09]) {
+        if (resolved.rankByRune.containsKey(wsRune)) {
+          final wsEdge = takeUnique(String.fromCharCode(wsRune));
+          if (wsEdge != null) {
+            yield wsEdge;
+          }
+        }
+      }
+    }
+
+    // 3. First supplementary Unicode rune (2 UTF-16 code units).
+    if (resolved.doubleUnitRunes.isNotEmpty &&
+        minLength <= 2 &&
+        2 <= maxLength) {
+      final emojiEdge = takeUnique(
+        String.fromCharCode(resolved.doubleUnitRunes.first),
+      );
+      if (emojiEdge != null) {
+        yield emojiEdge;
+      }
+    }
+
+    // 4. Maximum valid length string when longer than minLength.
+    if (maxValidLength > minLength) {
+      final maxEdge = takeUnique(repeatSimplest(maxValidLength));
+      if (maxEdge != null) {
+        yield maxEdge;
+      }
+    }
+
+    // 5. Leading and trailing space-padded string at maxLength.
+    if (resolved.rankByRune.containsKey(0x20) &&
+        resolved.singleUnitRunes.isNotEmpty &&
+        maxLength >= 3 &&
+        minLength <= maxLength) {
+      final innerChar = String.fromCharCode(resolved.singleUnitRunes.first);
+      final padded = ' ${innerChar * (maxLength - 2)} ';
+      final paddedEdge = takeUnique(padded);
+      if (paddedEdge != null) {
+        yield paddedEdge;
+      }
     }
   }
 

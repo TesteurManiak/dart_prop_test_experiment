@@ -165,6 +165,80 @@ void main() {
       },
     );
 
+    test('throws ArgumentError when both rand and seed are provided', () async {
+      await expectLater(
+        () => forAll(intStrategy(), (_) {}, rand: Random(1), seed: 1),
+        throwsArgumentError,
+      );
+    });
+
+    test(
+      'auto-generates a reproducible seed on failure when seed is omitted',
+      () async {
+        late PropertyFailure<int> firstFailure;
+        try {
+          await forAll(intStrategy(min: 0, max: 1000), (value) {
+            expect(value, lessThan(42));
+          }, iterations: 100);
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          firstFailure = e;
+        }
+
+        expect(firstFailure.seed, isNotNull);
+        expect(
+          firstFailure.toString(),
+          contains('(seed: ${firstFailure.seed})'),
+        );
+
+        late PropertyFailure<int> replayedFailure;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 1000),
+            (value) {
+              expect(value, lessThan(42));
+            },
+            iterations: 100,
+            seed: firstFailure.seed,
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          replayedFailure = e;
+        }
+
+        expect(
+          replayedFailure.originalValue,
+          equals(firstFailure.originalValue),
+        );
+        expect(replayedFailure.shrunkValue, equals(firstFailure.shrunkValue));
+        expect(replayedFailure.iteration, equals(firstFailure.iteration));
+        expect(replayedFailure.shrinkSteps, equals(firstFailure.shrinkSteps));
+      },
+    );
+
+    test(
+      'omits seed on PropertyFailure when custom rand is provided',
+      () async {
+        late PropertyFailure<int> caught;
+        try {
+          await forAll(
+            intStrategy(min: 100, max: 1000),
+            (value) {
+              expect(value, lessThan(50));
+            },
+            iterations: 10,
+            rand: Random(7),
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          caught = e;
+        }
+
+        expect(caught.seed, isNull);
+        expect(caught.toString(), isNot(contains('(seed:')));
+      },
+    );
+
     testWidgets('works inside testWidgets using captured WidgetTester', (
       tester,
     ) async {
@@ -244,5 +318,228 @@ void main() {
         expect(caught.shrunkValue, equals(' '));
       },
     );
+
+    group('edge case injection', () {
+      test(
+        'injects up to iterations ~/ 2 edgeCases before random generation',
+        () async {
+          final seen = <int>[];
+          await forAll(
+            intStrategy(min: -1000000, max: 1000000),
+            (value) {
+              seen.add(value);
+            },
+            iterations: 10,
+            seed: 42,
+          );
+
+          expect(seen, hasLength(10));
+          expect(seen.take(5), equals([0, 1, -1, -1000000, 1000000]));
+        },
+      );
+
+      test('respects includeEdgeCases: false', () async {
+        final seen = <int>[];
+        await forAll(
+          intStrategy(min: -1000000, max: 1000000),
+          (value) {
+            seen.add(value);
+          },
+          iterations: 6,
+          includeEdgeCases: false,
+          seed: 42,
+        );
+
+        expect(seen, hasLength(6));
+        expect(seen, isNot(contains(0)));
+        expect(seen, isNot(contains(-1000000)));
+        expect(seen, isNot(contains(1000000)));
+      });
+    });
+
+    group('shrink budgets and PropertyFailure formatting', () {
+      test('validates maxShrinkEvaluations and shrinkTimeout', () async {
+        await expectLater(
+          () => forAll(intStrategy(), (_) {}, maxShrinkEvaluations: -1),
+          throwsArgumentError,
+        );
+        await expectLater(
+          () => forAll(
+            intStrategy(),
+            (_) {},
+            shrinkTimeout: const Duration(milliseconds: -1),
+          ),
+          throwsArgumentError,
+        );
+      });
+
+      test('stops shrinking at maxShrinkEvaluations and sets shrinkBudgetExhausted', () async {
+        late PropertyFailure<int> caught;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 1000),
+            (value) {
+              expect(value, lessThan(42));
+            },
+            iterations: 20,
+            maxShrinkEvaluations: 3,
+            seed: 42,
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          caught = e;
+        }
+
+        expect(caught.shrinkEvaluations, equals(3));
+        expect(caught.shrinkBudgetExhausted, isTrue);
+        expect(caught.shrunkValue, greaterThan(42));
+      });
+
+      test('sets shrinkBudgetExhausted when maxShrinks stops shrinking with remaining candidates', () async {
+        late PropertyFailure<int> capped;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 1000),
+            (value) => expect(value, lessThan(42)),
+            iterations: 20,
+            maxShrinks: 1,
+            seed: 42,
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          capped = e;
+        }
+        expect(capped.shrinkSteps, equals(1));
+        expect(capped.shrinkBudgetExhausted, isTrue);
+
+        late PropertyFailure<int> alreadyMinimal;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 100),
+            (value) => expect(value, lessThan(0)),
+            iterations: 10,
+            maxShrinks: 0,
+            seed: 42,
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          alreadyMinimal = e;
+        }
+        expect(alreadyMinimal.shrunkValue, equals(0));
+        expect(alreadyMinimal.shrinkSteps, equals(0));
+        expect(alreadyMinimal.shrinkBudgetExhausted, isFalse);
+      });
+
+      test(
+        'sets shrinkBudgetExhausted to false when shrunk to a leaf',
+        () async {
+          late PropertyFailure<int> caught;
+          try {
+            await forAll(
+              intStrategy(min: 0, max: 1000),
+              (value) {
+                expect(value, lessThan(42));
+              },
+              iterations: 20,
+              maxShrinkEvaluations: 500,
+              seed: 42,
+            );
+            fail('Expected PropertyFailure to be thrown');
+          } on PropertyFailure<int> catch (e) {
+            caught = e;
+          }
+
+          expect(caught.shrunkValue, equals(42));
+          expect(caught.shrinkEvaluations, greaterThan(0));
+          expect(caught.shrinkBudgetExhausted, isFalse);
+        },
+      );
+
+      test(
+        'stops shrinking when shrinkTimeout elapses with remaining candidates',
+        () async {
+          late PropertyFailure<int> caught;
+          try {
+            await forAll(
+              intStrategy(min: 0, max: 1000),
+              (value) async {
+                if (value >= 42) {
+                  await Future<void>.delayed(const Duration(milliseconds: 12));
+                  fail('too big');
+                }
+              },
+              iterations: 20,
+              shrinkTimeout: const Duration(milliseconds: 20),
+              seed: 42,
+            );
+            fail('Expected PropertyFailure to be thrown');
+          } on PropertyFailure<int> catch (e) {
+            caught = e;
+          }
+
+          expect(caught.shrinkBudgetExhausted, isTrue);
+          expect(caught.shrinkEvaluations, lessThan(50));
+        },
+      );
+
+      test('formats LLM-friendly PropertyFailure report with and without seed', () async {
+        late PropertyFailure<int> withSeed;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 1000),
+            (value) => expect(value, lessThan(42)),
+            iterations: 20,
+            seed: 42,
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          withSeed = e;
+        }
+
+        final reportWithSeed = withSeed.toString();
+        expect(
+          reportWithSeed,
+          contains(
+            'PropertyFailure after ${withSeed.iteration + 1} iteration(s) (seed: 42):',
+          ),
+        );
+        expect(reportWithSeed, contains('  Minimal counterexample: 42'));
+        expect(
+          reportWithSeed,
+          contains('  Original failing value: ${withSeed.originalDescription}'),
+        );
+        expect(
+          reportWithSeed,
+          contains(
+            '  Shrinking: ${withSeed.shrinkSteps} step(s) across '
+            '${withSeed.shrinkEvaluations} evaluation(s) '
+            '(budget exhausted: false)',
+          ),
+        );
+        expect(
+          reportWithSeed,
+          contains('  Replay: pass `seed: 42` to forAll / forAllWidgets'),
+        );
+        expect(reportWithSeed, contains('  Cause: '));
+
+        late PropertyFailure<int> withoutSeed;
+        try {
+          await forAll(
+            intStrategy(min: 0, max: 1000),
+            (value) => expect(value, lessThan(42)),
+            iterations: 20,
+            rand: Random(42),
+          );
+          fail('Expected PropertyFailure to be thrown');
+        } on PropertyFailure<int> catch (e) {
+          withoutSeed = e;
+        }
+
+        final reportWithoutSeed = withoutSeed.toString();
+        expect(reportWithoutSeed, isNot(contains('(seed:')));
+        expect(reportWithoutSeed, isNot(contains('Replay:')));
+        expect(reportWithoutSeed, contains('  Minimal counterexample: 42'));
+      });
+    });
   });
 }

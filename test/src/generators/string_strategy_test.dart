@@ -281,5 +281,56 @@ void main() {
         );
       });
     });
+
+    group('edgeCases', () {
+      test(
+        'yields deduplicated valid boundary strings for default charset',
+        () {
+          final edges = stringStrategy(
+            minLength: 0,
+            maxLength: 10,
+          ).edgeCases.map((n) => n.value).toList();
+
+          expect(edges.toSet().length, equals(edges.length));
+          expect(
+            edges,
+            containsAll([
+              '',
+              ' ',
+              '\n',
+              '\t',
+              '😀',
+              'aaaaaaaaaa',
+              ' aaaaaaaa ',
+            ]),
+          );
+        },
+      );
+
+      test('respects alphanumeric and length constraints', () {
+        final edges = const StringStrategy.alphanumeric(
+          minLength: 2,
+          maxLength: 5,
+        ).edgeCases.map((n) => n.value).toList();
+
+        expect(edges, equals(['aa', 'aaaaa']));
+      });
+
+      test('handles supplementary-only and mixed charsets cleanly', () {
+        final emojiOnly = stringStrategy(
+          minLength: 1,
+          maxLength: 5,
+          charset: '🚀🎉',
+        ).edgeCases.map((n) => n.value).toList();
+        expect(emojiOnly, equals(['🚀', '🚀🚀']));
+
+        final mixed = stringStrategy(
+          minLength: 3,
+          maxLength: 5,
+          charset: '🚀ab',
+        ).edgeCases.map((n) => n.value).toList();
+        expect(mixed, equals(['aaa', 'aaaaa']));
+      });
+    });
   });
 }

@@ -111,5 +111,52 @@ void main() {
         expect(shrunkMax.last, equals(max - 1));
       });
     });
+
+    group('edgeCases', () {
+      test('yields deduplicated boundary values within [min, max]', () {
+        expect(
+          intStrategy(
+            min: -100,
+            max: 100,
+          ).edgeCases.map((n) => n.value).toList(),
+          equals([0, 1, -1, -100, 100, -99, 99]),
+        );
+        expect(
+          intStrategy(min: 5, max: 10).edgeCases.map((n) => n.value).toList(),
+          equals([5, 10, 6, 9]),
+        );
+        expect(
+          intStrategy(min: 5, max: 5).edgeCases.map((n) => n.value).toList(),
+          equals([5]),
+        );
+      });
+
+      test('handles 64-bit extremes without overflow', () {
+        const min = -9223372036854775808;
+        const max = 9223372036854775807;
+
+        expect(
+          intStrategy(
+            min: min,
+            max: max,
+          ).edgeCases.map((n) => n.value).toList(),
+          equals([0, 1, -1, min, max, min + 1, max - 1]),
+        );
+        expect(
+          intStrategy(
+            min: max,
+            max: max,
+          ).edgeCases.map((n) => n.value).toList(),
+          equals([max]),
+        );
+        expect(
+          intStrategy(
+            min: min,
+            max: min,
+          ).edgeCases.map((n) => n.value).toList(),
+          equals([min]),
+        );
+      });
+    });
   });
 }
