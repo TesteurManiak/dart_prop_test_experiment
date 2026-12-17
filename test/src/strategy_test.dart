@@ -1,0 +1,81 @@
+import 'dart:math' show Random;
+
+import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('intStrategy', () {
+    test('uses default bounds of -1000 to 1000', () {
+      final strategy = intStrategy();
+      expect(strategy.min, -1000);
+      expect(strategy.max, 1000);
+
+      final rand = Random(42);
+      final values = List.generate(200, (_) => strategy.generate(rand));
+      expect(values, hasLength(200));
+      for (final value in values) {
+        expect(value, inInclusiveRange(-1000, 1000));
+      }
+    });
+
+    test('generates values within custom min and max inclusive', () {
+      final strategy = intStrategy(min: 5, max: 10);
+      final rand = Random(123);
+      final values = List.generate(200, (_) => strategy.generate(rand));
+
+      for (final value in values) {
+        expect(value, inInclusiveRange(5, 10));
+      }
+      expect(values.toSet().length, greaterThan(1));
+    });
+
+    test('handles min == max by returning that value', () {
+      final strategy = intStrategy(min: 42, max: 42);
+      final rand = Random(0);
+      final values = List.generate(10, (_) => strategy.generate(rand));
+
+      expect(values, everyElement(equals(42)));
+    });
+
+    test('throws ArgumentError when min > max', () {
+      expect(() => intStrategy(min: 10, max: 5), throwsArgumentError);
+    });
+
+    test('is deterministic for a given Random seed', () {
+      final strategy = intStrategy(min: -50, max: 50);
+      final firstRand = Random(999);
+      final secondRand = Random(999);
+      final first = List.generate(50, (_) => strategy.generate(firstRand));
+      final second = List.generate(50, (_) => strategy.generate(secondRand));
+
+      expect(first, equals(second));
+    });
+
+    test('handles ranges larger than 2^32 without overflow or RangeError', () {
+      const min = -10000000000;
+      const max = 10000000000;
+      final strategy = intStrategy(min: min, max: max);
+      final rand = Random(7);
+      final values = List.generate(100, (_) => strategy.generate(rand));
+
+      expect(values, hasLength(100));
+      for (final value in values) {
+        expect(value, inInclusiveRange(min, max));
+      }
+    });
+
+    test('handles 64-bit integer extremes without overflow', () {
+      const min = -9223372036854775808;
+      const max = 9223372036854775807;
+      final strategy = intStrategy(min: min, max: max);
+      final rand = Random(11);
+      final values = List.generate(100, (_) => strategy.generate(rand));
+
+      expect(values, hasLength(100));
+      for (final value in values) {
+        expect(value, greaterThanOrEqualTo(min));
+        expect(value, lessThanOrEqualTo(max));
+      }
+    });
+  });
+}
