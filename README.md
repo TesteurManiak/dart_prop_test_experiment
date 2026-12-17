@@ -1,39 +1,74 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# dart_prop_test_experiment
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
-
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
-
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+Exploring a Hypothesis-inspired property-based testing API (`forAll`, test strategies, and `WidgetTester` integration) in Dart and Flutter.
 
 ## Features
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
+- `TestStrategy<T>` abstraction with `generate`, `setUp`, `tearDown`, and `describeValue` hooks.
+- `intStrategy` / `IntStrategy` for generating integers across arbitrary inclusive `[min, max]` ranges (including ranges larger than `2^32` and 64-bit integer extremes).
+- `forAll` async property runner that works inside both `test(...)` and `testWidgets(...)` (capturing `WidgetTester` via closure).
 
 ## Getting started
 
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
+Add the package to your `dev_dependencies` in `pubspec.yaml`:
+
+```yaml
+dev_dependencies:
+  dart_prop_test_experiment:
+    git:
+      url: https://github.com/TesteurManiak/dart_prop_test_experiment.git
+```
 
 ## Usage
 
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
+### Pure Dart / Unit Tests
 
 ```dart
-const like = 'sample';
+import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('addition with zero is an identity', () async {
+    await forAll(
+      intStrategy(min: -1000, max: 1000),
+      (x) {
+        expect(x + 0, equals(x));
+      },
+      iterations: 100,
+      seed: 42,
+    );
+  });
+}
+```
+
+### Flutter Widget Tests
+
+```dart
+import 'package:dart_prop_test_experiment/dart_prop_test_experiment.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('renders generated integer values', (tester) async {
+    await forAll(
+      intStrategy(min: -100, max: 100),
+      (value) async {
+        await tester.pumpWidget(
+          Directionality(
+            key: UniqueKey(),
+            textDirection: TextDirection.ltr,
+            child: Text('$value'),
+          ),
+        );
+        expect(find.text('$value'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      iterations: 50,
+    );
+  });
+}
 ```
 
 ## Additional information
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+Based on the pseudo-code concepts from [Property-Based Testing in Flutter with Hypothesis-Like Libraries](https://vibe-studio.ai/insights/property-based-testing-in-flutter-with-hypothesis-like-libraries).
