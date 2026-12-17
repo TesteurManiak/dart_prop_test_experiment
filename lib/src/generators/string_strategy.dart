@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:math' show Random, min;
 
+import 'collection_utils.dart' show pickBiasedLength, validateLengthBounds;
 import 'shrinkable.dart';
 import 'strategy.dart';
 
@@ -680,15 +681,7 @@ TestStrategy<String> stringStrategy({
   bool includePunctuation = true,
   bool includeUnicode = true,
 }) {
-  if (minLength > maxLength) {
-    throw ArgumentError('minLength should not be greater than maxLength');
-  }
-  if (minLength < 0) {
-    throw ArgumentError('minLength should not be negative');
-  }
-  if (maxLength < 0) {
-    throw ArgumentError('maxLength should not be negative');
-  }
+  validateLengthBounds(minLength, maxLength);
   if (charset != null && charset.isEmpty) {
     throw ArgumentError.value(charset, 'charset', 'must not be empty');
   }
@@ -708,27 +701,6 @@ TestStrategy<String> stringStrategy({
     resolved: strategy._resolved,
   );
   return strategy;
-}
-
-/// Picks a length in `[minLength, maxLength]` biased toward boundary and short
-/// lengths (5% [minLength], 5% [maxLength], 15% short span, 75% uniform).
-int pickBiasedLength(Random rand, int minLength, int maxLength) {
-  if (minLength >= maxLength) {
-    return minLength;
-  }
-
-  final roll = rand.nextInt(100);
-  if (roll < 5) {
-    return minLength;
-  }
-  if (roll < 10) {
-    return maxLength;
-  }
-  if (roll < 25) {
-    final smallSpan = min(8, maxLength - minLength);
-    return minLength + rand.nextInt(smallSpan + 1);
-  }
-  return minLength + rand.nextInt(maxLength - minLength + 1);
 }
 
 /// Generates a string of exact UTF-16 [length] from [charset] using

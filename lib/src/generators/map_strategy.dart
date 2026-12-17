@@ -1,8 +1,14 @@
 import 'dart:math' show Random;
 
+import 'collection_utils.dart'
+    show
+        generateDistinctNodes,
+        pickBiasedLength,
+        shrinkChunks,
+        shrinkDistinctNodes,
+        validateLengthBounds;
 import 'shrinkable.dart';
 import 'strategy.dart';
-import 'string_strategy.dart' show pickBiasedLength;
 
 /// A [TestStrategy] that generates [Map]s with entry count in
 /// `[minLength, maxLength]`, distinct keys from [keyStrategy], and values from
@@ -34,44 +40,16 @@ class const MapStrategy<K, V>(
   ) => Shrinkable<Map<K, V>>(
     {for (final (k, v) in entries) k.value: v.value},
     () sync* {
-      if (entries.length > minLength) {
-        yield _buildTree(entries.sublist(0, minLength));
-
-        var chunk = (entries.length - minLength) ~/ 2;
-        if (chunk == 0) {
-          chunk = 1;
-        }
-        while (chunk > 0) {
-          for (var i = 0; i + chunk <= entries.length; i++) {
-            if (entries.length - chunk == minLength &&
-                i + chunk == entries.length) {
-              continue;
-            }
-            final next = <(Shrinkable<K>, Shrinkable<V>)>[
-              ...entries.sublist(0, i),
-              ...entries.sublist(i + chunk),
-            ];
-            yield _buildTree(next);
-          }
-          chunk ~/= 2;
-        }
+      for (final shrunkEntries in shrinkChunks(entries, minLength)) {
+        yield _buildTree(shrunkEntries);
       }
 
-      for (var i = 0; i < entries.length; i++) {
-        final otherKeys = <K>{
-          for (var j = 0; j < entries.length; j++)
-            if (j != i) entries[j].$1.value,
-        };
-        for (final shrunkK in entries[i].$1.shrinks) {
-          if (!otherKeys.contains(shrunkK.value)) {
-            final next = List<(Shrinkable<K>, Shrinkable<V>)>.of(
-              entries,
-              growable: false,
-            );
-            next[i] = (shrunkK, entries[i].$2);
-            yield _buildTree(next);
-          }
-        }
+      final keyNodes = [for (final (k, _) in entries) k];
+      for (final shrunkKeys in shrinkDistinctNodes(keyNodes)) {
+        yield _buildTree([
+          for (var i = 0; i < entries.length; i++)
+            (shrunkKeys[i], entries[i].$2),
+        ]);
       }
 
       for (var i = 0; i < entries.length; i++) {
@@ -100,27 +78,18 @@ class const MapStrategy<K, V>(
   @override
   Shrinkable<Map<K, V>> generateShrinkable(Random rand) {
     final targetLen = _pickTargetLength(rand);
-    final entries = <(Shrinkable<K>, Shrinkable<V>)>[];
-    final usedKeys = <K>{};
-    var attempts = 0;
-
-    while (entries.length < targetLen && attempts < maxKeyAttempts) {
-      final kNode = keyStrategy.generateShrinkable(rand);
-      if (usedKeys.add(kNode.value)) {
-        final vNode = valueStrategy.generateShrinkable(rand);
-        entries.add((kNode, vNode));
-      } else {
-        attempts++;
-      }
-    }
-
-    if (entries.length < minLength) {
-      throw StateError(
-        'Failed to generate $minLength distinct map keys after '
-        '$maxKeyAttempts attempts.',
-      );
-    }
-
+    final keyNodes = generateDistinctNodes(
+      rand,
+      keyStrategy,
+      minLength: minLength,
+      targetLength: targetLen,
+      maxAttempts: maxKeyAttempts,
+      collectionName: 'map keys',
+    );
+    final entries = [
+      for (final kNode in keyNodes)
+        (kNode, valueStrategy.generateShrinkable(rand)),
+    ];
     return _buildTree(entries);
   }
 
@@ -153,15 +122,7 @@ TestStrategy<Map<K, V>> mapStrategy<K, V>(
   int maxLength = 20,
   int maxKeyAttempts = 1000,
 }) {
-  if (minLength < 0) {
-    throw ArgumentError.value(minLength, 'minLength', 'must be non-negative');
-  }
-  if (maxLength < 0) {
-    throw ArgumentError.value(maxLength, 'maxLength', 'must be non-negative');
-  }
-  if (minLength > maxLength) {
-    throw ArgumentError('minLength should not be greater than maxLength');
-  }
+  validateLengthBounds(minLength, maxLength);
   if (maxKeyAttempts <= 0) {
     throw ArgumentError.value(
       maxKeyAttempts,

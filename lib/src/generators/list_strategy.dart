@@ -1,8 +1,9 @@
 import 'dart:math' show Random;
 
+import 'collection_utils.dart'
+    show pickBiasedLength, shrinkChunks, validateLengthBounds;
 import 'shrinkable.dart';
 import 'strategy.dart';
-import 'string_strategy.dart' show pickBiasedLength;
 
 /// A [TestStrategy] that generates growable [List]s of length in
 /// `[minLength, maxLength]` with elements drawn from [elementStrategy].
@@ -25,27 +26,8 @@ class const ListStrategy<T>(
 
   Shrinkable<List<T>> _buildTree(List<Shrinkable<T>> nodes) =>
       Shrinkable<List<T>>(nodes.map((n) => n.value).toList(), () sync* {
-        if (nodes.length > minLength) {
-          yield _buildTree(nodes.sublist(0, minLength));
-
-          var chunk = (nodes.length - minLength) ~/ 2;
-          if (chunk == 0) {
-            chunk = 1;
-          }
-          while (chunk > 0) {
-            for (var i = 0; i + chunk <= nodes.length; i++) {
-              if (nodes.length - chunk == minLength &&
-                  i + chunk == nodes.length) {
-                continue;
-              }
-              final next = <Shrinkable<T>>[
-                ...nodes.sublist(0, i),
-                ...nodes.sublist(i + chunk),
-              ];
-              yield _buildTree(next);
-            }
-            chunk ~/= 2;
-          }
+        for (final shrunkNodes in shrinkChunks(nodes, minLength)) {
+          yield _buildTree(shrunkNodes);
         }
 
         for (var i = 0; i < nodes.length; i++) {
@@ -109,15 +91,7 @@ TestStrategy<List<T>> listStrategy<T>(
   int minLength = 0,
   int maxLength = 20,
 }) {
-  if (minLength < 0) {
-    throw ArgumentError.value(minLength, 'minLength', 'must be non-negative');
-  }
-  if (maxLength < 0) {
-    throw ArgumentError.value(maxLength, 'maxLength', 'must be non-negative');
-  }
-  if (minLength > maxLength) {
-    throw ArgumentError('minLength should not be greater than maxLength');
-  }
+  validateLengthBounds(minLength, maxLength);
 
   return ListStrategy<T>(
     elementStrategy,

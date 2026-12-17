@@ -4,9 +4,9 @@ Exploring a Hypothesis-inspired property-based testing API (`forAll`, test strat
 
 ## Features
 
-- **`TestStrategy<T>` & `Shrinkable<T>` rose-tree combinators**: `.map()`, `.where()` (with deduplicated shrink passes), and `.flatMap()`, plus `setUp`, `tearDown`, and `describeValue` hooks.
-- **Primitive strategies**: `intStrategy` / `IntStrategy` (arbitrary `[min, max]` ranges including 64-bit extremes) and `stringStrategy` / `StringStrategy` (whitespace, punctuation, multi-byte/emoji Unicode, and custom charsets).
-- **Structured & choice generators**: `listStrategy` / `ListStrategy`, `mapStrategy` / `MapStrategy`, record combinators (`combine2`, `combine3`, `combine4`), `oneOf`, and `elementOf`.
+- **`TestStrategy<T>` & `Shrinkable<T>` rose-tree combinators**: `.map()`, `.where()` (with deduplicated shrink passes), `.flatMap()`, and `.nullable()` (`NullableStrategy` / `nullableStrategy`), plus `setUp`, `tearDown`, and `describeValue` hooks.
+- **Primitive & temporal strategies**: `boolStrategy` / `BoolStrategy`, `intStrategy` / `IntStrategy` (arbitrary `[min, max]` ranges including 64-bit extremes), `doubleStrategy` / `DoubleStrategy` (with `DoubleStrategy.ieee754()` for `NaN`, infinities, and `-0.0`), `stringStrategy` / `StringStrategy` (whitespace, punctuation, multi-byte/emoji Unicode, and custom charsets), `durationStrategy` / `DurationStrategy`, `dateTimeStrategy` / `DateTimeStrategy`, `emailStrategy` / `EmailStrategy`, and `uriStrategy` / `UriStrategy`.
+- **Structured & choice generators**: `listStrategy` / `ListStrategy`, `setStrategy` / `SetStrategy`, `mapStrategy` / `MapStrategy`, record combinators (`combine2`, `combine3`, `combine4`), `oneOf`, and `elementOf`.
 - **Deterministic edge-case injection & shrink budgets**: `includeEdgeCases` tests boundary cases before random generation, while `maxShrinks`, `maxShrinkEvaluations`, and `shrinkTimeout` bound shrinking time and produce LLM/CI-friendly `PropertyFailure` diagnostics with reproducible `seed` replay.
 - **Flutter widget property runner (`forAllWidgets`)**: captures `FlutterError` / layout overflows, unmounts the widget tree between candidates, and provides `WidgetPumpStrategy` (`none`, `singleFrame`, `settle`).
 - **Stateful command-based testing (`forAllCommands`)**: models and tests stateful systems via `PropertyCommand<Sut, Model>`, state-dependent `CommandRule`s, and `commandSequenceStrategy` with precondition-aware subsequence and argument shrinking plus `CommandStepFailure` diagnostics.

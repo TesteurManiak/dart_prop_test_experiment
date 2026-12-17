@@ -1,10 +1,22 @@
-import 'dart:math' show Random, max, min;
+import 'dart:math' show Random, min;
 
+import 'collection_utils.dart' show pickBiasedLength;
+import 'domain_utils.dart'
+    as domain_utils
+    show
+        domainAlphanumericPool,
+        generateDomain,
+        isAllowedAsciiAlnum,
+        isValidDomain,
+        maxDomainLabelLength,
+        maxDomainLength,
+        minimalDomainOfLength,
+        partitionBudget,
+        shrinkDomain;
 import 'list_strategy.dart' show ListStrategy;
 import 'shrinkable.dart';
 import 'strategy.dart';
-import 'string_strategy.dart'
-    show StringStrategy, generateFromCharset, pickBiasedLength;
+import 'string_strategy.dart' show StringStrategy, generateFromCharset;
 
 /// A [TestStrategy] that generates RFC-compliant email addresses.
 ///
@@ -56,10 +68,10 @@ class const EmailStrategy({
   static const int maxLocalPartLength = 64;
 
   /// The maximum DNS (RFC 1035) length of a single domain label.
-  static const int maxDomainLabelLength = 63;
+  static const int maxDomainLabelLength = domain_utils.maxDomainLabelLength;
 
   /// The maximum ASCII text length of a domain name (255 DNS wire octets).
-  static const int maxDomainLength = 253;
+  static const int maxDomainLength = domain_utils.maxDomainLength;
 
   /// The maximum RFC 5321 total length of an email address.
   static const int maxTotalLength = 254;
@@ -70,13 +82,8 @@ class const EmailStrategy({
   int get _minTotalLength => allowSingleLabelDomain ? 3 : 6;
   int get _minDomainLength => allowSingleLabelDomain ? 1 : 4;
 
-  String get _letterPool => allowUppercase
-      ? '${StringStrategy.asciiLowercase}${StringStrategy.asciiUppercase}'
-      : StringStrategy.asciiLowercase;
-
-  String get _alphanumericPool => allowUppercase
-      ? StringStrategy.alphanumericChars
-      : '${StringStrategy.asciiLowercase}${StringStrategy.digits}';
+  String get _alphanumericPool =>
+      domain_utils.domainAlphanumericPool(allowUppercase: allowUppercase);
 
   String get _practicalLocalPunctuation => allowSubAddressing ? '_-+' : '_-';
 
@@ -93,11 +100,8 @@ class const EmailStrategy({
     }
   }
 
-  bool _isAllowedLetter(int u) =>
-      (u >= 0x61 && u <= 0x7A) || (allowUppercase && u >= 0x41 && u <= 0x5A);
-
   bool _isAllowedAlnum(int u) =>
-      _isAllowedLetter(u) || (u >= 0x30 && u <= 0x39);
+      domain_utils.isAllowedAsciiAlnum(u, allowUppercase: allowUppercase);
 
   bool _isValid(String value) {
     if (value.length < _minTotalLength ||
@@ -110,7 +114,11 @@ class const EmailStrategy({
       return false;
     }
     return _isValidLocal(value.substring(0, at)) &&
-        _isValidDomain(value.substring(at + 1));
+        domain_utils.isValidDomain(
+          value.substring(at + 1),
+          allowUppercase: allowUppercase,
+          allowSingleLabelDomain: allowSingleLabelDomain,
+        );
   }
 
   bool _isValidLocal(String local) {
@@ -151,69 +159,16 @@ class const EmailStrategy({
     return true;
   }
 
-  bool _isValidDomain(String domain) {
-    if (domain.length < _minDomainLength || domain.length > maxDomainLength) {
-      return false;
-    }
-    final labels = domain.split('.');
-    if (!allowSingleLabelDomain && labels.length < 2) {
-      return false;
-    }
-    if (labels.length == 1) {
-      return _isValidHostLabel(labels.first) &&
-          labels.first.codeUnits.any(_isAllowedLetter);
-    }
-    for (var i = 0; i < labels.length - 1; i++) {
-      if (!_isValidHostLabel(labels[i])) {
-        return false;
-      }
-    }
-    final tld = labels.last;
-    return tld.length >= 2 &&
-        tld.length <= maxDomainLabelLength &&
-        tld.codeUnits.every(_isAllowedLetter);
-  }
-
-  bool _isValidHostLabel(String label) =>
-      label.isNotEmpty &&
-      label.length <= maxDomainLabelLength &&
-      _isAllowedAlnum(label.codeUnitAt(0)) &&
-      _isAllowedAlnum(label.codeUnitAt(label.length - 1)) &&
-      label.codeUnits.every((u) => _isAllowedAlnum(u) || u == 0x2D);
-
-  static List<int> _partitionBudget(
-    Random? rand,
-    int budget,
-    int count, {
-    int minPart = 1,
-    int maxPart = maxLocalPartLength,
-  }) {
-    final lengths = List<int>.filled(count, minPart);
-    var rem = budget;
-    for (var i = 0; i < count; i++) {
-      final left = count - 1 - i;
-      if (left == 0) {
-        lengths[i] = rem;
-      } else {
-        final low = max(minPart, rem - left * maxPart);
-        final high = min(maxPart, rem - left * minPart);
-        final len = rand == null ? high : low + rand.nextInt(high - low + 1);
-        lengths[i] = len;
-        rem -= len;
-      }
-    }
-    return lengths;
-  }
-
   String _generateLocalPart(Random rand, int targetLength) {
     final maxAtoms = min(4, (targetLength + 1) ~/ 2);
     final atomCount = maxAtoms == 1 || rand.nextBool()
         ? 1
         : 2 + rand.nextInt(maxAtoms - 1);
-    final lengths = _partitionBudget(
+    final lengths = domain_utils.partitionBudget(
       rand,
       targetLength - (atomCount - 1),
       atomCount,
+      maxPart: maxLocalPartLength,
     );
 
     if (includeRfcSpecials) {
@@ -261,74 +216,19 @@ class const EmailStrategy({
     return String.fromCharCodes(units);
   }
 
-  String _generateDomain(Random rand, int targetLength) {
-    if (allowSingleLabelDomain &&
-        targetLength <= maxDomainLabelLength &&
-        (targetLength < 4 || rand.nextInt(10) == 0)) {
-      return _generateHostLabel(rand, targetLength, requireLetter: true);
-    }
+  String _generateDomain(Random rand, int targetLength) =>
+      domain_utils.generateDomain(
+        rand,
+        targetLength,
+        allowUppercase: allowUppercase,
+        allowSingleLabelDomain: allowSingleLabelDomain,
+      );
 
-    final minLabels = max(2, (targetLength + 64) ~/ 64);
-    final maxLabels = max(minLabels, min(5, targetLength ~/ 2));
-    final labelCount = minLabels == maxLabels || rand.nextInt(100) < 55
-        ? minLabels
-        : minLabels + rand.nextInt(maxLabels - minLabels + 1);
-
-    final charBudget = targetLength - (labelCount - 1);
-    final nonTldCount = labelCount - 1;
-    final tldLow = max(2, charBudget - nonTldCount * maxDomainLabelLength);
-    final tldHigh = min(maxDomainLabelLength, charBudget - nonTldCount);
-    final tldCap = tldLow <= 8 && rand.nextInt(100) < 80
-        ? min(8, tldHigh)
-        : tldHigh;
-    final tldLen = pickBiasedLength(rand, tldLow, tldCap);
-
-    final hostLengths = _partitionBudget(
-      rand,
-      charBudget - tldLen,
-      nonTldCount,
-      maxPart: maxDomainLabelLength,
-    );
-    return [
-      for (final len in hostLengths)
-        _generateHostLabel(rand, len, requireLetter: false),
-      generateFromCharset(rand, _letterPool, tldLen),
-    ].join('.');
-  }
-
-  String _generateHostLabel(
-    Random rand,
-    int length, {
-    required bool requireLetter,
-  }) {
-    final firstPool = requireLetter ? _letterPool : _alphanumericPool;
-    if (length == 1) {
-      return generateFromCharset(rand, firstPool, 1);
-    }
-    final middle = length > 2
-        ? generateFromCharset(rand, '$_alphanumericPool-', length - 2)
-        : '';
-    return '${generateFromCharset(rand, firstPool, 1)}'
-        '$middle'
-        '${generateFromCharset(rand, _alphanumericPool, 1)}';
-  }
-
-  String _minimalDomainOfLength(int targetLength) {
-    if (allowSingleLabelDomain && targetLength < 4) {
-      return 'a' * targetLength;
-    }
-    final labelCount = max(2, (targetLength + 64) ~/ 64);
-    final charBudget = targetLength - (labelCount - 1);
-    final nonTldCount = labelCount - 1;
-    final tldLen = max(2, charBudget - nonTldCount * maxDomainLabelLength);
-    final hostLengths = _partitionBudget(
-      null,
-      charBudget - tldLen,
-      nonTldCount,
-      maxPart: maxDomainLabelLength,
-    );
-    return [...hostLengths.map((len) => 'a' * len), 'a' * tldLen].join('.');
-  }
+  String _minimalDomainOfLength(int targetLength) =>
+      domain_utils.minimalDomainOfLength(
+        targetLength,
+        allowSingleLabelDomain: allowSingleLabelDomain,
+      );
 
   @override
   Iterable<Shrinkable<String>> get edgeCases sync* {
@@ -429,46 +329,12 @@ class const EmailStrategy({
       }
     }
 
-    final rawLabelStrategy = StringStrategy(
-      minLength: 1,
-      maxLength: maxDomainLabelLength,
-      charset: '$_alphanumericPool-',
-    );
-    if (labels.length == 1) {
-      for (final shrunk in rawLabelStrategy.shrink(labels.first)) {
-        final candidate = '$local@$shrunk';
-        if (canYield(candidate)) {
-          yield candidate;
-        }
-      }
-      return;
-    }
-
-    final hostLabels = labels.sublist(0, labels.length - 1);
-    final tld = labels.last;
-    if (allowSingleLabelDomain && canYield('$local@${hostLabels.first}')) {
-      yield '$local@${hostLabels.first}';
-    }
-
-    final hostListStrategy = ListStrategy<String>(
-      rawLabelStrategy,
-      minLength: 1,
-      maxLength: hostLabels.length,
-    );
-    for (final shrunkHosts in hostListStrategy.shrink(hostLabels)) {
-      final candidate = '$local@${shrunkHosts.join('.')}.$tld';
-      if (canYield(candidate)) {
-        yield candidate;
-      }
-    }
-
-    final tldStrategy = StringStrategy(
-      minLength: 2,
-      maxLength: maxDomainLabelLength,
-      charset: _letterPool,
-    );
-    for (final shrunkTld in tldStrategy.shrink(tld)) {
-      final candidate = '$local@${hostLabels.join('.')}.$shrunkTld';
+    for (final shrunkDomain in domain_utils.shrinkDomain(
+      domain,
+      allowUppercase: allowUppercase,
+      allowSingleLabelDomain: allowSingleLabelDomain,
+    )) {
+      final candidate = '$local@$shrunkDomain';
       if (canYield(candidate)) {
         yield candidate;
       }
